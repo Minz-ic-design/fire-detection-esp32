@@ -49,7 +49,11 @@ static void smoldering_ramp(void) {
     dsp_update_env(&env, 0, 25, 60, 600);
     dsp_update_env(&env, 1000, 26, 59, 800);
     CHECK(env.temp_c > 25 && env.temp_c < 26);
-    CHECK(dsp_classify(&detector, 1000, &env, wave(3000, 0, 0)) == STATE_SMOLDERING);
+    for (unsigned sec = 1; sec <= 6; ++sec) {
+        dsp_update_env(&env, sec * 1000, 25 + sec, 60 - sec, 600 + 200 * sec);
+        FireState_t state = dsp_classify(&detector, sec * 1000, &env, wave(3000, 0, 0));
+        CHECK(state == (sec == 6 ? STATE_SMOLDERING : STATE_PRE_ALERT));
+    }
 }
 
 static void flaming_requires_persistence(void) {
@@ -77,6 +81,32 @@ static void missing_window_restarts_timer(void) {
     CHECK(dsp_classify(&detector, 4000, &env, f) == STATE_PRE_ALERT);
 }
 
+static void smoke_interruption_resets_confirmation(void) {
+    FireDetector detector = {0};
+    EnvFilter env = {.initialized = true, .temp_rate = 1, .mq2_rate = 100};
+    FlameFeatures dark = {0};
+    for (unsigned sec = 0; sec <= 10; ++sec) {
+        env.timestamp_ms = sec * 1000;
+        env.mq2_rate = sec == 4 ? 0 : 100;
+        FireState_t state = dsp_classify(&detector, env.timestamp_ms, &env, dark);
+        CHECK(state == (sec == 10 ? STATE_SMOLDERING : STATE_PRE_ALERT));
+    }
+}
+
+static void environment_window_and_clock_wrap(void) {
+    EnvFilter env = {0};
+    const uint32_t start = UINT32_MAX - 3200u;
+    float baseline_at_one_second = 0;
+    for (unsigned i = 0; i <= 12; ++i) {
+        dsp_update_env(&env, start + 500u * i, 25 + i, 60, 600);
+        if (i == 2) baseline_at_one_second = env.temp_c;
+    }
+    CHECK(env.count == ENV_HISTORY);
+    CHECK(fabsf(env.temp_rate - (env.temp_c - baseline_at_one_second) / 5.0f) < 1e-4f);
+    dsp_update_env(&env, start + 8500u, 40, 50, 800);
+    CHECK(env.count == 1 && env.temp_rate == 0 && env.mq2_rate == 0);
+}
+
 int main(void) {
 #ifdef PIO_UNIT_TESTING
     UNITY_BEGIN();
@@ -87,10 +117,12 @@ int main(void) {
     RUN_TEST(smoldering_ramp);
     RUN_TEST(flaming_requires_persistence);
     RUN_TEST(missing_window_restarts_timer);
+    RUN_TEST(smoke_interruption_resets_confirmation);
+    RUN_TEST(environment_window_and_clock_wrap);
 #ifdef PIO_UNIT_TESTING
     return UNITY_END();
 #else
-    puts("6/6 tests passed");
+    puts("8/8 tests passed");
     return 0;
 #endif
 }

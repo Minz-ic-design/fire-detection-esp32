@@ -1,6 +1,6 @@
 # Hệ thống báo cháy đa tín hiệu trên ESP32
 
-Đồ án học phần **Hệ thống nhúng (EMSY435664)** nghiên cứu cách nhận biết nguy cơ cháy từ nhiệt độ, độ ẩm, tín hiệu khí/khói và bức xạ hồng ngoại. Thiết kế hướng đến hai tình huống: cháy âm ỉ khi tín hiệu khí/khói tăng nhưng chưa xuất hiện ngọn lửa, và cháy có ngọn khi tín hiệu hồng ngoại dao động đồng thời với nhiệt độ tăng. Việc kết hợp các tín hiệu nhằm hạn chế báo giả do nguồn sáng mạnh hoặc do biến động riêng lẻ của một cảm biến.
+Dự án sử dụng ESP32 để nghiên cứu khả năng nhận biết nguy cơ cháy từ nhiệt độ, độ ẩm, tín hiệu khí/khói và bức xạ hồng ngoại. Thiết kế hướng đến hai tình huống: cháy âm ỉ khi tín hiệu khí/khói tăng nhưng chưa xuất hiện ngọn lửa, và cháy có ngọn khi tín hiệu hồng ngoại dao động đồng thời với nhiệt độ tăng. Việc kết hợp các tín hiệu nhằm hạn chế báo giả do nguồn sáng mạnh hoặc do biến động riêng lẻ của một cảm biến.
 
 ## Tín hiệu đầu vào
 
@@ -18,8 +18,10 @@ ESP32 dùng bộ lọc trung bình trượt hàm mũ (EMA) để làm trơn các
 | --- | --- |
 | `STATE_NORMAL` | Các đặc trưng của tín hiệu ở mức nền. |
 | `STATE_PRE_ALERT` | Xuất hiện dấu hiệu bất thường, chẳng hạn mức hồng ngoại cao dưới nguồn sáng ổn định. |
-| `STATE_SMOLDERING` | Tín hiệu MQ-2 tăng kèm theo nhiệt độ tăng hoặc độ ẩm giảm, phù hợp với kịch bản cháy âm ỉ. |
+| `STATE_SMOLDERING` | Tín hiệu MQ-2 tăng kèm theo nhiệt độ tăng hoặc độ ẩm giảm, duy trì ít nhất 5 giây. |
 | `STATE_FLAMING` | Mức hồng ngoại cao, năng lượng trong dải 1–15 Hz vượt ngưỡng và nhiệt độ tăng. Các điều kiện này duy trì ít nhất 2 giây. |
+
+Chi tiết về định dạng CSV, kiểm thử thuật toán và phân tích bản ghi có trong [hướng dẫn kiểm tra dữ liệu](docs/kiem-tra-csv.md).
 
 ## Cảnh báo và truyền dữ liệu
 

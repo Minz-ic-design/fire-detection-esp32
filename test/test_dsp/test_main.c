@@ -1,6 +1,6 @@
 #include <math.h>
 #include <stdio.h>
-#include "dsp_logic.h"
+#include "sample_window.h"
 
 #ifdef PIO_UNIT_TESTING
 #include <unity.h>
@@ -27,6 +27,7 @@ static void normal_background(void) {
     FireDetector detector = {0};
     dsp_update_env(&env, 0, 26, 60, 700);
     CHECK(dsp_classify(&detector, 0, &env, wave(3000, 0, 0)) == STATE_NORMAL);
+    CHECK(wave(3350, 0, 0).dc_mv == 0);
 }
 
 static void steady_bright_light(void) {
@@ -107,7 +108,31 @@ static void environment_window_and_clock_wrap(void) {
     CHECK(env.count == 1 && env.temp_rate == 0 && env.mq2_rate == 0);
 }
 
+static void local_alarm_on_sensor_failure_and_gap(void) {
+    AlarmController controller = {0};
+    EnvFilter env = {.initialized = true, .fast_temp_rate = 1};
+    AlarmOutput out = {0};
+    for (unsigned i = 0; i <= 600; ++i) {
+        uint32_t ts = i * 10;
+        env.timestamp_ms = ts;
+        uint16_t ir = (uint16_t)(1000 + 200 * sinf(i * 0.31415927f));
+        bool valid = i < 400;
+        bool emitted = alarm_sample(&controller, &env, ts, ir, valid, i == 430, &out);
+        if (i >= 430 && i < 557) CHECK(!emitted);
+        if (emitted && i >= 350) CHECK(out.buzzer && out.led && out.state == STATE_FLAMING);
+    }
+    for (unsigned i = 601; i < 801; ++i) {
+        env.timestamp_ms = i * 10;
+        alarm_sample(&controller, &env, i * 10, 3000, true, false, &out);
+    }
+    CHECK(out.state == STATE_NORMAL && !out.buzzer);
+}
+
+#ifdef ARDUINO
+int run_dsp_tests(void) {
+#else
 int main(void) {
+#endif
 #ifdef PIO_UNIT_TESTING
     UNITY_BEGIN();
 #endif
@@ -119,10 +144,11 @@ int main(void) {
     RUN_TEST(missing_window_restarts_timer);
     RUN_TEST(smoke_interruption_resets_confirmation);
     RUN_TEST(environment_window_and_clock_wrap);
+    RUN_TEST(local_alarm_on_sensor_failure_and_gap);
 #ifdef PIO_UNIT_TESTING
     return UNITY_END();
 #else
-    puts("8/8 tests passed");
+    puts("9/9 tests passed");
     return 0;
 #endif
 }

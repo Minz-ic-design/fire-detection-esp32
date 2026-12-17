@@ -12,7 +12,7 @@ Dự án sử dụng ESP32 để nghiên cứu khả năng nhận biết nguy c�
 
 ## Xử lý tín hiệu và phân loại
 
-ESP32 dùng bộ lọc trung bình trượt hàm mũ (EMA) để làm trơn các tín hiệu môi trường trước khi tính tốc độ thay đổi. Đối với tín hiệu hồng ngoại, thuật toán xử lý từng cửa sổ 128 mẫu ở tần số lấy mẫu 100 Hz. Giá trị trung bình của cửa sổ biểu thị mức chiếu sáng. Sau khi loại bỏ thành phần trung bình, thuật toán dùng biến đổi Fourier nhanh (FFT) để tính năng lượng dao động trong dải 1–15 Hz. Ánh sáng mạnh và ổn định có thể làm thay đổi mức trung bình trong khi năng lượng dao động vẫn thấp.
+ESP32 dùng bộ lọc trung bình trượt hàm mũ (EMA) để làm trơn các tín hiệu môi trường trước khi tính tốc độ thay đổi. Đối với tín hiệu hồng ngoại, thuật toán xử lý từng cửa sổ 128 mẫu ở tần số lấy mẫu 100 Hz. Giá trị trung bình của cửa sổ biểu thị mức chiếu sáng. Sau khi loại bỏ thành phần trung bình và áp dụng cửa sổ Hann, thuật toán dùng biến đổi Fourier nhanh (FFT) để tính năng lượng dao động trong dải 1–15 Hz. Ánh sáng mạnh và ổn định có thể làm thay đổi mức trung bình trong khi năng lượng dao động vẫn thấp.
 
 | Trạng thái | Diễn giải |
 | --- | --- |
@@ -21,7 +21,7 @@ ESP32 dùng bộ lọc trung bình trượt hàm mũ (EMA) để làm trơn các
 | `STATE_SMOLDERING` | Tín hiệu MQ-2 tăng kèm theo nhiệt độ tăng hoặc độ ẩm giảm, duy trì ít nhất 5 giây. |
 | `STATE_FLAMING` | Mức hồng ngoại cao, năng lượng trong dải 1–15 Hz vượt ngưỡng và nhiệt độ tăng. Các điều kiện này duy trì ít nhất 2 giây. |
 
-Chi tiết về định dạng CSV, kiểm thử thuật toán và phân tích bản ghi có trong [hướng dẫn kiểm tra dữ liệu](docs/kiem-tra-csv.md).
+Tài liệu kỹ thuật gồm [sơ đồ đấu nối](hardware/kicad/fire-node.pdf), [vận hành thiết bị và mô phỏng MQTT](docs/van-hanh.md), [định dạng CSV và phân tích tín hiệu](docs/kiem-tra-csv.md), [kết quả kiểm chứng](docs/kiem-chung.md) và [bài trình bày kỹ thuật](docs/trinh-bay.pdf).
 
 ## Cảnh báo và truyền dữ liệu
 

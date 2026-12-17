@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 
-enum { FLAME_WINDOW = 128, FLAME_SAMPLE_HZ = 100, FLAME_HOP = 64, ENV_HISTORY = 11 };
+enum { FLAME_WINDOW = 128, FLAME_SAMPLE_HZ = 100, FLAME_HOP = 8, ENV_HISTORY = 11 };
 typedef struct {
     float dc_mv;
     float band_mv2;
@@ -23,6 +23,7 @@ typedef struct {
     float temp_c, humid_rh, mq2_mv;
     EnvPoint history[ENV_HISTORY];  // 5 s of EMA values at 2 Hz
     unsigned oldest, count;
+    float previous_temp_c, fast_temp_rate;  // 1 s smoothed slope for flame confirmation
     float temp_rate, humid_rate, mq2_rate;  // per second
 } EnvFilter;
 

@@ -17,7 +17,7 @@ HEADER = ["timestamp_ms", "temp_c", "humid_rh", "mq2_mv", "flame_raw_mv"]
 STATES = ["NORMAL", "PRE_ALERT", "SMOLDERING", "FLAMING"]
 CASES = ["01_normal", "02_flashlight_noise", "03_alcohol_noise",
          "04_incense_smoldering", "05_lighter_flaming"]
-N, HOP, FS = 128, 64, 100
+N, HOP, FS = 128, 8, 100
 
 
 def demo_inputs(folder):
@@ -49,7 +49,7 @@ def demo_inputs(folder):
     return paths
 
 
-def read_input(path):
+def read_input(path, device_clock=False):
     rows = []
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream)
@@ -65,7 +65,11 @@ def read_input(path):
                     raise ValueError("giá trị ngoài miền của dữ liệu")
                 if rows:
                     delta = (ts - rows[-1][0]) % 2**32
-                    if delta != 10:
+                    phase_error = rows[-1][0] + delta - rows[0][0] - 10*len(rows)
+                    valid = delta == 10
+                    if device_clock:
+                        valid = 9 <= delta <= 11 and abs(phase_error) <= 1
+                    if not valid:
                         raise ValueError(f"Δt={delta} ms, yêu cầu 10 ms; kiểm tra mẫu thiếu, lặp hoặc đảo thứ tự")
                     ts = rows[-1][0] + delta
                 rows.append((ts, temp, rh, mq2, round(raw)))
@@ -101,8 +105,20 @@ def plot_capture(rows, features, title, output):
     return power.mean(axis=0)
 
 
-def analyze(paths, out, simulation):
-    captures = [(p, read_input(p)) for p in paths]
+def build_replay(binary):
+    subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Iinclude",
+                    "-Ilib/dsp_logic", "tools/replay_dsp.c", "lib/dsp_logic/sample_window.c",
+                    "lib/dsp_logic/dsp_logic.c", "-lm", "-o", str(binary)], cwd=ROOT, check=True)
+
+
+def replay_csv(binary, rows):
+    payload = "".join(" ".join(map(str, row)) + "\n" for row in rows)
+    return subprocess.run([binary], input=payload, capture_output=True,
+                          text=True, check=True).stdout
+
+
+def analyze(paths, out, simulation, device_clock=False):
+    captures = [(p, read_input(p, device_clock)) for p in paths]
     if len({p.stem for p in paths}) != len(paths):
         raise ValueError("Tên các bản ghi phải khác nhau để phân biệt đầu ra.")
     out.mkdir(parents=True, exist_ok=True)
@@ -110,18 +126,15 @@ def analyze(paths, out, simulation):
     spectra = []
     with TemporaryDirectory() as tmp:
         binary = Path(tmp) / "replay_dsp"
-        subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Iinclude",
-                        "-Ilib/dsp_logic", "tools/replay_dsp.c", "lib/dsp_logic/dsp_logic.c",
-                        "-lm", "-o", str(binary)], cwd=ROOT, check=True)
+        build_replay(binary)
         for path, rows in captures:
-            payload = "".join(" ".join(map(str, row)) + "\n" for row in rows)
-            run = subprocess.run([binary], input=payload, capture_output=True, text=True, check=True)
             dest = out / f"{path.stem}_features.csv"
-            dest.write_text(run.stdout, encoding="utf-8")
+            dest.write_text(replay_csv(binary, rows), encoding="utf-8")
             features = np.genfromtxt(dest, delimiter=",", names=True, ndmin=1)
             state_ids = features["state"].astype(int)
             states = [STATES[i] for i in state_ids[np.r_[True, np.diff(state_ids) != 0]]]
-            print(f"{path.name}: {len(rows)} mẫu, Δt=10 ms | {' → '.join(states)}")
+            intervals = np.diff([row[0] for row in rows])
+            print(f"{path.name}: {len(rows)} mẫu, Δt={intervals.min()}…{intervals.max()} ms | {' → '.join(states)}")
             spectra.append(plot_capture(rows, features, f"{prefix} · {path.stem}", out / f"{path.stem}.png"))
             if simulation:
                 expected = [["NORMAL"], ["NORMAL", "PRE_ALERT"], ["NORMAL", "PRE_ALERT", "NORMAL"],
@@ -145,13 +158,14 @@ def main():
     parser.add_argument("csv", nargs="*", type=Path)
     parser.add_argument("--demo", action="store_true", help="Tạo và chạy 5 kịch bản mô phỏng")
     parser.add_argument("--out", type=Path, help="Thư mục cho biểu đồ và đặc trưng")
+    parser.add_argument("--device-clock", action="store_true", help="Cho phép lượng tử hóa timestamp đến ms")
     args = parser.parse_args()
     if args.demo == bool(args.csv):
         parser.error("Chọn --demo hoặc truyền một hay nhiều file CSV.")
     out = args.out or ROOT / "build" / ("demo" if args.demo else "captures")
     try:
         paths = demo_inputs(out / "synthetic") if args.demo else args.csv
-        analyze(paths, out, args.demo)
+        analyze(paths, out, args.demo, args.device_clock)
     except (OSError, csv.Error, ValueError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))
     print(f"Kết quả: {out}")

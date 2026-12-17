@@ -11,3 +11,6 @@ fp-info-cache
 *.kicad_dru-bak
 .DS_Store
 Thumbs.db
+
+include/node_local.h
+.venv/

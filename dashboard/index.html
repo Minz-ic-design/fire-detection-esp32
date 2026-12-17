@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trạm giám sát · ESP32</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f4ee;color:#162b23;font:15px "IBM Plex Sans","Segoe UI",sans-serif}main{max-width:1140px;margin:auto;padding:36px 24px}header,.summary,.head{display:flex;align-items:center;justify-content:space-between;gap:16px}header{border-bottom:1px solid #a7b5a9;padding-bottom:22px}h1,h2,p{margin:0}h1{font-size:clamp(22px,4vw,38px);letter-spacing:-.04em}h2{font-size:17px}.summary{background:#163c33;color:#f5f6ee;margin:22px 0;padding:22px;border-radius:10px;flex-wrap:wrap}.summary strong{font-size:23px}#source{word-break:break-word}button{font:inherit;color:inherit;background:transparent;border:1px solid #91aba3;border-radius:5px;padding:5px 10px;cursor:pointer}button:focus-visible{outline:2px solid white}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}article,section.history{background:#fff;border:1px solid #d3dbd4;border-radius:10px;padding:17px}.head{align-items:flex-start}.value,#transport,td:first-child{font:13px "IBM Plex Mono",monospace}.head .value{text-align:right}canvas{width:100%;height:125px;margin-top:8px;display:block}.history{margin-top:14px}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{border-top:1px solid #e4e9e3;text-align:left;padding:9px 4px}th{color:#54665b;font-weight:500}#state[data-alarm=true]{color:#ffd293}#transport{color:#425d51}.note{font-size:13px;color:#54665b;margin-top:14px}@media(max-width:680px){.grid{grid-template-columns:1fr}main{padding:20px 12px}header{flex-wrap:wrap}.history{overflow-x:auto}}
+</style>
+<main><header><h1>Giám sát báo cháy</h1><span id="transport">Đang kết nối…</span></header>
+<div class="summary"><strong id="state">Chờ dữ liệu</strong><span id="source"></span><button id="sound" aria-pressed="false">Bật âm báo</button></div>
+<div id="charts" class="grid"></div>
+<section class="history"><h2>Lịch sử chuyển trạng thái</h2><table><thead><tr><th>Thời điểm nguồn</th><th>Trạng thái</th><th>Nguồn</th></tr></thead><tbody id="events"></tbody></table></section>
+<p class="note">Trục ngang hiển thị thời gian của bản ghi (s). Các kênh trong cùng biểu đồ dùng đơn vị ghi cạnh giá trị.</p></main>
+<script>
+const signals=[['Nhiệt độ và độ ẩm',[['temp','°C'],['rh','%RH']]],['Tín hiệu MQ-2',[['mq2_mv','mV']]],['Năng lượng hồng ngoại · 1–15 Hz',[['flicker','mV²']]],['Dòng điện',[['curr_ma','mA']]]];
+const states=['Bình thường','Tiền cảnh báo','Dấu hiệu cháy âm ỉ','Dấu hiệu cháy có ngọn'];
+const el=id=>document.getElementById(id);
+let audioContext, soundEnabled=false, previousAlarm=false;
+function tone(){
+  const tone=audioContext.createOscillator(), volume=audioContext.createGain(), now=audioContext.currentTime;
+  tone.frequency.value=740;volume.gain.setValueAtTime(.05,now);
+  volume.gain.exponentialRampToValueAtTime(.001,now+.3);
+  tone.connect(volume);volume.connect(audioContext.destination);tone.start(now);tone.stop(now+.3);
+}
+el('sound').onclick=async()=>{
+  try{
+    audioContext??=new AudioContext();await audioContext.resume();soundEnabled=!soundEnabled;
+    el('sound').setAttribute('aria-pressed',String(soundEnabled));
+    el('sound').textContent=soundEnabled?'Tắt âm báo':'Bật âm báo';
+    if(soundEnabled&&previousAlarm)tone();
+  }catch{el('sound').textContent='Trình duyệt chưa hỗ trợ âm báo'}
+};
+for(const [title] of signals){
+  const article=document.createElement('article');
+  article.innerHTML='<div class="head"><h2></h2><span class="value"></span></div><canvas></canvas>';
+  article.querySelector('h2').textContent=title; el('charts').append(article);
+}
+function plot(card, channels, rows){
+  const last=rows.at(-1), canvas=card.querySelector('canvas'), ctx=canvas.getContext('2d');
+  card.querySelector('.value').textContent=channels.map(([key,unit])=>Number.isFinite(last?.[key])?last[key].toLocaleString('vi-VN',{maximumFractionDigits:2})+' '+unit:'—').join(' / ');
+  const w=canvas.clientWidth,h=canvas.clientHeight,scale=devicePixelRatio||1;
+  canvas.width=w*scale;canvas.height=h*scale;ctx.scale(scale,scale);
+  const vals=rows.flatMap(r=>channels.map(([key])=>r[key])).filter(Number.isFinite);
+  if(!vals.length){ctx.fillStyle='#68796e';ctx.fillText('Chưa có số đo',10,h/2);return}
+  const low=Math.min(...vals),high=Math.max(...vals),span=Math.max(high-low,1),start=rows[0].ts,end=last.ts;
+  ctx.font='11px monospace';ctx.fillStyle='#52665b';ctx.strokeStyle='#e3e9e2';
+  for(let i=0;i<=2;i++){const y=12+(h-35)*i/2;ctx.beginPath();ctx.moveTo(54,y);ctx.lineTo(w-8,y);ctx.stroke();ctx.fillText((low+span*(1-i/2)).toFixed(1),0,y+3)}
+  ctx.fillText((start/1000).toFixed(1)+'s',54,h-2);ctx.fillText((end/1000).toFixed(1)+'s',w-54,h-2);
+  channels.forEach(([key],n)=>{ctx.strokeStyle=n?'#b26323':'#007b67';ctx.lineWidth=2;ctx.beginPath();let gap=true;
+    for(const r of rows){if(!Number.isFinite(r[key])){gap=true;continue}const x=54+(w-62)*(r.ts-start)/Math.max(end-start,1),y=12+(h-35)*(1-(r[key]-low)/span);
+      if(gap)ctx.moveTo(x,y);else ctx.lineTo(x,y);ctx.fillStyle=ctx.strokeStyle;ctx.fillRect(x-1,y-1,2,2);gap=false}ctx.stroke()});
+}
+async function refresh(){
+  try{const response=await fetch('/api/snapshot',{cache:'no-store'});if(!response.ok)throw Error();
+    const d=await response.json(),last=d.records.at(-1),fresh=d.online&&d.age_s!==null&&d.age_s<15;
+    el('transport').textContent=!d.online?'MQTT mất kết nối':fresh?'MQTT trực tuyến':'MQTT · chờ bản ghi';
+    el('state').textContent=last?(fresh?'':'Lần cuối · ')+(last.climate_ok===false?'Lỗi cảm biến · ':'')+states[last.state]:'Chờ dữ liệu';
+    const alarm=fresh&&!!last&&last.state>=2;
+    el('state').dataset.alarm=alarm;
+    if(alarm&&!previousAlarm&&soundEnabled)tone();
+    previousAlarm=alarm;
+    el('source').textContent=last?last.source+' · '+(last.ts/1000).toFixed(2)+' s':'';
+    signals.forEach(([,channels],i)=>plot(el('charts').children[i],channels,d.records));
+    el('events').replaceChildren(...d.events.slice(-12).reverse().map(r=>{const tr=document.createElement('tr');
+      for(const val of [(r.ts/1000).toFixed(2)+' s',states[r.state],r.source]){const td=document.createElement('td');td.textContent=val;tr.append(td)}return tr}));
+  }catch{previousAlarm=false;el('state').dataset.alarm=false;el('transport').textContent='Mất kết nối dashboard';el('state').textContent='Chưa có dữ liệu trực tuyến'}
+  setTimeout(refresh,500);
+}refresh();
+</script></html>

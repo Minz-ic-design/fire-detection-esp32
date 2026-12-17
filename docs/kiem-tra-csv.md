@@ -9,15 +9,15 @@ python3 tools/analyze_captures.py --demo
 
 Lệnh thứ hai tạo 5 CSV tổng hợp trong `build/demo/synthetic/`, chạy từng file qua thư viện C của firmware và kiểm tra chuỗi trạng thái theo kịch bản. Mỗi bản ghi dài 30 giây. Tín hiệu nền ổn định trong 5 giây đầu. Các kịch bản lần lượt mô phỏng môi trường nền, ánh sáng ổn định, MQ-2 tăng đơn lẻ, MQ-2 tăng kèm thay đổi nhiệt/ẩm, và hồng ngoại dao động 5 Hz kèm nhiệt độ tăng.
 
-Trong bộ demo, tác động bắt đầu tại 5,00 s. Trạng thái FLAMING xuất hiện ở 10,23 s (trễ 5,23 s), SMOLDERING ở 14,71 s (trễ 9,71 s). Với dữ liệu mô phỏng này, thời gian phân loại lửa vượt mục tiêu đáp ứng 3 s của thiết kế. Khi rà soát, đối chiếu thời điểm đặc trưng nhiệt và IR cùng vượt ngưỡng, nhịp đánh giá 640 ms, thời gian xác nhận 2 s và thời điểm còi thực sự tác động.
+Trong bộ demo, tác động bắt đầu tại 5,00 s. Trạng thái FLAMING xuất hiện ở 7,83 s (trễ 2,83 s), SMOLDERING ở 14,07 s (trễ 9,07 s). Nhánh FLAMING đạt mục tiêu phân loại trong 3 s trên trục thời gian bản ghi. Khi rà soát, đối chiếu thời điểm đặc trưng nhiệt và IR cùng vượt ngưỡng, nhịp đánh giá 80 ms, thời gian xác nhận 2 s và thời điểm còi thực sự tác động.
 
 ## Thu Serial từ ESP32
 
 Công cụ `tools/capture_serial.py` dùng pySerial, 115200 baud và nhận diện đầu bản ghi qua dòng header CSV. Trên Ubuntu cài bằng `sudo apt install python3-serial`. Trên Windows dùng `py -m pip install pyserial` và thay tên cổng bằng `COM3` hoặc cổng thực tế.
 
-Firmware dùng để thu phải phát header và dữ liệu theo định dạng bên dưới. Chương trình mẫu trong `src/main.cpp` chỉ in kết quả xử lý một cửa sổ IR tổng hợp.
+Firmware dùng để thu phải phát header và dữ liệu theo định dạng bên dưới. Firmware tích hợp hỗ trợ lệnh Serial `C` để bắt đầu bản ghi cảm biến và `P` để ghi điện áp, dòng điện. Công cụ thu gửi lệnh tương ứng khi mở cổng.
 
-Đóng Serial Monitor để giải phóng cổng. Chạy lệnh sau rồi kích hoạt chức năng xuất CSV trên thiết bị trong vòng 15 giây. Mặc định công cụ thu 3000 mẫu, tương ứng khoảng 30 giây ở 100 Hz. Có thể chọn 6000 mẫu bằng `--samples 6000`.
+Đóng Serial Monitor để giải phóng cổng. Chạy lệnh sau. Công cụ yêu cầu lại chế độ thu trong tối đa 15 giây để xử lý trường hợp board tự reset khi mở cổng. Mặc định công cụ thu 3000 mẫu, tương ứng khoảng 30 giây ở 100 Hz. Có thể chọn 6000 mẫu bằng `--samples 6000`.
 
 ```bash
 python3 tools/capture_serial.py /dev/ttyUSB0 data/01_normal.csv
@@ -43,7 +43,7 @@ Mỗi hàng mang một mẫu IR mới và giá trị gần nhất của các kê
 
 - `*_features.csv` ghi timestamp cuối từng cửa sổ, các tốc độ biến thiên, mức IR, năng lượng trong dải và mã trạng thái 0–3. Bộ chạy lại dùng chính `dsp_logic.c` và cập nhật kênh môi trường cách nhau 500 ms tính từ hàng đầu, theo giả định các lần cập nhật này đồng bộ với đầu bản ghi.
 - `<tên-bản-ghi>.png` hiển thị 4 kênh đầu vào, năng lượng dải 1–15 Hz và trạng thái theo thời gian.
-- `spectra.png` so sánh phổ trung bình của các bản ghi theo cùng thang mV²/bin. Mỗi cửa sổ dài 1,28 s, bước trượt 0,64 s. Phổ dùng cửa sổ Hann tuần hoàn và có bù năng lượng cửa sổ.
+- `spectra.png` so sánh phổ trung bình của các bản ghi theo cùng thang mV²/bin. Mỗi cửa sổ dài 1,28 s, bước trượt 0,08 s. Phổ dùng cửa sổ Hann tuần hoàn và có bù năng lượng cửa sổ.
 
 ## Hiệu chỉnh và kiểm tra kết quả
 
@@ -51,4 +51,18 @@ Mỗi hàng mang một mẫu IR mới và giá trị gần nhất của các kê
 
 Kênh môi trường dùng EMA rồi lấy chênh lệch trên lịch sử tối đa 5 s. Trong lúc khởi động, thuật toán dùng độ dài lịch sử hiện có; gián đoạn môi trường trên 1,5 s sẽ khởi tạo lại bộ lọc. Xác nhận cháy âm ỉ cần 5 s liên tục, cháy có ngọn cần 2 s liên tục, tính từ lần đầu các điều kiện cùng thỏa. Thời gian xác nhận khác độ trễ toàn hệ thống.
 
+Nhánh lửa dùng EMA độ dốc nhiệt với hằng số thời gian 1 s. Lịch sử 5 s vẫn dùng cho nhánh cháy âm ỉ. Trong 180 s đầu sau khi bật nguồn, firmware khóa xác nhận từ MQ-2 để chờ bộ gia nhiệt. Các file phân tích giả định cảm biến đã ổn định trước khi thu.
+
 Để xác minh INA219, đối chiếu thêm log I²C và số đo dòng/áp. Năm cột CSV theo quy ước chỉ chứa các tín hiệu phân loại.
+
+## Kiểm định với nhiều lượt đo độc lập
+
+Nếu log dùng đồng hồ mili giây của ESP32, tùy chọn `--device-clock` cho phép khoảng cách 9–11 ms khi sai lệch tích lũy so với lưới 100 Hz vẫn trong ±1 ms. Công cụ giữ nguyên timestamp thực và từ chối mẫu bị mất. Dùng bộ đếm chẩn đoán µs của lệnh Serial D để đối chiếu chỉ tiêu jitter ở thiết bị. Cùng tùy chọn áp dụng cho phân tích, phát lại và chấm các lượt đo.
+
+Tạo `data/trials.csv` với header `csv,expected,onset_ms`. Đường dẫn file tính từ thư mục manifest. Gán `negative`, `smoldering` hoặc `flaming` và đánh dấu thời điểm bắt đầu tác động theo ms kể từ mẫu đầu tiên. Dùng mỗi bản ghi một lần, tách khỏi tập đã dùng để hiệu chỉnh ngưỡng. Ví dụ một dòng có dạng `run07.csv,flaming,5000`.
+
+```bash
+python tools/evaluate_trials.py data/trials.csv build/results-v1.csv --device-clock
+```
+
+Mỗi dòng kết quả ghi trạng thái cháy đầu tiên sau tác động, cờ báo sớm, báo giả và độ trễ đến đúng phân loại. Ô độ trễ trống khi không đạt trạng thái mong đợi hoặc khi lượt thử là âm tính. Đối chiếu `first_alarm` để nhận biết trường hợp cháy âm ỉ chuyển thành cháy có ngọn. Dùng quan sát GPIO/còi riêng khi chấm độ trễ vật lý.

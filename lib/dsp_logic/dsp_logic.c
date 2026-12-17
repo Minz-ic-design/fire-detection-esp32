@@ -61,7 +61,7 @@ FlameFeatures dsp_flame_features(const uint16_t raw_mv[FLAME_WINDOW]) {
         if (hz >= 1.0f && hz <= 15.0f)
             power += re[k] * re[k] + im[k] * im[k];
     }
-    FlameFeatures result = {3300.0f - mean,
+    FlameFeatures result = {fmaxf(0.0f, 3300.0f - mean),
                             2.0f * power / (FLAME_WINDOW * window_power)};
     return result;
 }
@@ -71,11 +71,16 @@ void dsp_update_env(EnvFilter *env, uint32_t now_ms, float temp_c,
     uint32_t elapsed_ms = now_ms - env->timestamp_ms;
     if (!env->initialized || elapsed_ms > 1500u) {
         *env = (EnvFilter){.initialized = true, .temp_c = temp_c,
-                           .humid_rh = humid_rh, .mq2_mv = mq2_mv};
+                           .previous_temp_c = temp_c, .humid_rh = humid_rh, .mq2_mv = mq2_mv};
     } else {
         if (elapsed_ms == 0) return;
         float alpha = -expm1f(-(elapsed_ms / 1000.0f) / env_time_constant_s);
-        env->temp_c += alpha * (temp_c - env->temp_c);
+        float step_c = alpha * (temp_c - env->temp_c);
+        float dt_s = elapsed_ms / 1000.0f;
+        float slope = (temp_c - env->previous_temp_c) / dt_s;
+        env->fast_temp_rate += -expm1f(-dt_s) * (slope - env->fast_temp_rate);
+        env->previous_temp_c = temp_c;
+        env->temp_c += step_c;
         env->humid_rh += alpha * (humid_rh - env->humid_rh);
         env->mq2_mv += alpha * (mq2_mv - env->mq2_mv);
     }
@@ -105,7 +110,7 @@ static bool confirmed(bool candidate, bool *tracking, uint32_t *since_ms,
 }
 
 typedef struct {
-    bool warm, gas, drying, bright, flicker;
+    bool warm, flame_warm, gas, drying, bright, flicker;
 } Evidence;
 
 typedef bool (*StateGuard)(FireDetector *, uint32_t, const Evidence *);
@@ -122,7 +127,7 @@ static bool smoldering(FireDetector *detector, uint32_t now, const Evidence *e) 
 }
 
 static bool flaming(FireDetector *detector, uint32_t now, const Evidence *e) {
-    return confirmed(e->bright && e->flicker && e->warm, &detector->tracking,
+    return confirmed(e->bright && e->flicker && e->flame_warm, &detector->tracking,
                      &detector->since_ms, now, 2000u);
 }
 
@@ -131,6 +136,7 @@ FireState_t dsp_classify(FireDetector *detector, uint32_t now_ms,
     bool fresh = env->initialized && now_ms - env->timestamp_ms <= 1500u;
     Evidence evidence = {
         .warm = fresh && env->temp_rate >= warming_c_s,
+        .flame_warm = fresh && env->fast_temp_rate >= warming_c_s,
         .gas = fresh && env->mq2_rate >= gas_rise_mv_s,
         .drying = fresh && env->humid_rate <= drying_rh_s,
         .bright = flame.dc_mv >= bright_mv,

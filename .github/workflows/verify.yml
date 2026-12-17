@@ -1,0 +1,36 @@
+name: Verify firmware and simulation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tools/requirements-lab.txt platformio==6.2.0
+      - run: PYTHON=python sh tools/verify-local.sh
+      - run: pio test -e native
+      - run: pio run -e esp32dev -e esp32-local -e esp32-continuous -e esp32-sleep -e esp32-bringup -e esp32-mqtt-check -e esp32-sim
+      - run: pio test -e esp32-unit --without-uploading --without-testing
+      - name: Run three virtual ESP32 images
+        run: |
+          bash .github/ci/install-ubuntu-packages.sh libslirp0 libsdl2-2.0-0
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xtensa.tar.xz" https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20250817/qemu-xtensa-softmmu-esp_develop_9.2.2_20250817-x86_64-linux-gnu.tar.xz
+          cd "$RUNNER_TEMP"
+          echo '588bfaccd0f929650655d10a580f020c6ba9c131712d8fa519280081b8d126eb  xtensa.tar.xz' | sha256sum -c -
+          tar xf xtensa.tar.xz
+          cd "$GITHUB_WORKSPACE"
+          python tools/test_support/check_qemu.py --qemu "$RUNNER_TEMP/qemu/bin/qemu-system-xtensa"
+  schematic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/ci/install-ubuntu-packages.sh kicad ngspice
+      - run: python3 tools/test_support/check_spice.py
+      - run: mkdir -p build && kicad-cli sch export netlist --format kicadxml -o build/fire-node.xml hardware/kicad/fire-node.kicad_sch
+      - run: python3 tools/test_support/check_netlist.py build/fire-node.xml

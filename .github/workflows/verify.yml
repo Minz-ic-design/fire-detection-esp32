@@ -18,8 +18,7 @@ jobs:
       - run: pio test -e esp32-unit --without-uploading --without-testing
       - name: Run three virtual ESP32 images
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libslirp0 libsdl2-2.0-0
+          bash .github/ci/install-ubuntu-packages.sh libslirp0 libsdl2-2.0-0
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/xtensa.tar.xz" https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20250817/qemu-xtensa-softmmu-esp_develop_9.2.2_20250817-x86_64-linux-gnu.tar.xz
           cd "$RUNNER_TEMP"
           echo '588bfaccd0f929650655d10a580f020c6ba9c131712d8fa519280081b8d126eb  xtensa.tar.xz' | sha256sum -c -
@@ -31,7 +30,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends kicad ngspice
+      - run: bash .github/ci/install-ubuntu-packages.sh kicad ngspice
       - run: python3 tools/test_support/check_spice.py
       - run: mkdir -p build && kicad-cli sch export netlist --format kicadxml -o build/fire-node.xml hardware/kicad/fire-node.kicad_sch
       - run: python3 tools/test_support/check_netlist.py build/fire-node.xml

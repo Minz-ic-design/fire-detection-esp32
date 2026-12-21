@@ -1,5 +1,7 @@
 # Kiểm tra dữ liệu và chạy lại bộ phân loại trên Ubuntu
 
+Đối với dữ liệu đã thu trên kit, xem [quy ước lưu và gửi kết quả thực nghiệm](../data/README.md).
+
 Tại thư mục gốc, chạy hai lệnh sau. Máy cần Python 3.9 trở lên, NumPy, Matplotlib và trình biên dịch C11. Trên Ubuntu có thể cài các gói bằng `sudo apt install build-essential python3-numpy python3-matplotlib`.
 
 ```bash

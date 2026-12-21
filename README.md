@@ -30,3 +30,5 @@ Trong kiến trúc hệ thống, ESP32 xử lý tín hiệu và điều khiển 
 ## Đánh giá năng lượng
 
 Phương pháp đánh giá sử dụng INA219 để đo điện áp và dòng điện của hệ thống ở chế độ ngủ sâu, chế độ xử lý tại chỗ khi tắt Wi-Fi và chế độ truyền MQTT với các chu kỳ gửi khác nhau. Phép đo riêng dòng tiêu thụ của bộ gia nhiệt MQ-2 giúp xác định đóng góp của cảm biến này vào tổng công suất.
+
+Quy trình lưu kết quả chạy thử, mô phỏng và đo trên kit được mô tả trong [hướng dẫn đóng góp](CONTRIBUTING.md).

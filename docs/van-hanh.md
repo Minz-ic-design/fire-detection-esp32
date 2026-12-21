@@ -1,5 +1,7 @@
 # Chạy thử trên Ubuntu và vận hành trên ESP32
 
+Sau mỗi lần chạy cần lưu kết quả, xem [quy ước bản ghi thử nghiệm](../data/README.md).
+
 ## Demo trên máy tính
 
 Tại thư mục gốc của repo trên máy đã thiết lập, mở Terminal và chạy hai lệnh sau.
@@ -65,13 +67,13 @@ Ghi cấu hình tải, vị trí shunt, điện áp nguồn và thời lượng 
 Khi ESP32 đang chạy, có thể thu 80 mẫu INA219 ở 2 Hz bằng lệnh dưới. Đối chiếu điện áp và dòng trung bình với dụng cụ chuẩn. Log firmware làm tròn dòng đến mA. Các đỉnh Wi-Fi ngắn hơn chu kỳ thu cần dụng cụ có tốc độ lấy mẫu phù hợp. Khi ESP32 ngủ, dùng thiết bị đo độc lập có độ phân giải phù hợp để ghi `sleep.csv`.
 
 ```bash
-python tools/capture_serial.py /dev/ttyUSB0 data/power/local.csv --power --samples 80
+python tools/capture_serial.py /dev/ttyUSB0 data/2026-12-21-kit01/power/local.csv --power --samples 80
 ```
 
 Chuẩn bị `sleep.csv`, `local.csv`, `modem.csv` và `continuous.csv`, mỗi file có header `timestamp_ms,bus_mv,current_ma` và ít nhất 30 s số đo. Lệnh sau minh họa cú pháp. Thay tỷ lệ thời gian, dung lượng, điện áp cell và hiệu suất bằng giá trị của cấu hình khảo sát.
 
 ```bash
-python tools/energy.py data/power --duty 0.80 0.10 0.08 0.02 \
+python tools/energy.py data/2026-12-21-kit01/power --duty 0.80 0.10 0.08 0.02 \
   --capacity-mah 2000 --cell-v 3.7 --efficiency 0.85 --plot build/power.png
 ```
 

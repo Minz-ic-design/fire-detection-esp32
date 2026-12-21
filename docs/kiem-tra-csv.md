@@ -1,6 +1,6 @@
 # Kiểm tra dữ liệu và chạy lại bộ phân loại trên Ubuntu
 
-Đối với dữ liệu đã thu trên kit, xem [quy ước lưu và gửi kết quả thực nghiệm](../data/README.md).
+Đối với kết quả mô phỏng hoặc dữ liệu đã thu trên kit, xem [quy ước lưu và gửi kết quả thực nghiệm](../data/README.md).
 
 Tại thư mục gốc, chạy hai lệnh sau. Máy cần Python 3.9 trở lên, NumPy, Matplotlib và trình biên dịch C11. Trên Ubuntu có thể cài các gói bằng `sudo apt install build-essential python3-numpy python3-matplotlib`.
 
@@ -22,15 +22,15 @@ Firmware dùng để thu phải phát header và dữ liệu theo định dạng
 Đóng Serial Monitor để giải phóng cổng. Chạy lệnh sau. Công cụ yêu cầu lại chế độ thu trong tối đa 15 giây để xử lý trường hợp board tự reset khi mở cổng. Mặc định công cụ thu 3000 mẫu, tương ứng khoảng 30 giây ở 100 Hz. Có thể chọn 6000 mẫu bằng `--samples 6000`.
 
 ```bash
-python3 tools/capture_serial.py /dev/ttyUSB0 data/01_normal.csv
+python3 tools/capture_serial.py /dev/ttyUSB0 data/2026-12-21-kit01/captures/nen_01.csv
 ```
 
 ## Phân tích CSV từ mạch
 
-Lưu các bản ghi từ thiết bị vào thư mục riêng, ví dụ `data/`. Chạy từ một đến nhiều bản ghi để kiểm tra nhịp lấy mẫu và vẽ chung phổ của chúng.
+Lưu các bản ghi từ thiết bị vào thư mục riêng, ví dụ `data/2026-12-21-kit01/captures/`. Chạy từ một đến nhiều bản ghi để kiểm tra nhịp lấy mẫu và vẽ chung phổ của chúng.
 
 ```bash
-python3 tools/analyze_captures.py data/*.csv --out build/captures
+python3 tools/analyze_captures.py data/2026-12-21-kit01/captures/*.csv --out build/captures
 ```
 
 Bản ghi dùng các cột sau theo đúng thứ tự.
@@ -61,10 +61,10 @@ Nhánh lửa dùng EMA độ dốc nhiệt với hằng số thời gian 1 s. L�
 
 Nếu log dùng đồng hồ mili giây của ESP32, tùy chọn `--device-clock` cho phép khoảng cách 9–11 ms khi sai lệch tích lũy so với lưới 100 Hz vẫn trong ±1 ms. Công cụ giữ nguyên timestamp thực và từ chối mẫu bị mất. Dùng bộ đếm chẩn đoán µs của lệnh Serial D để đối chiếu chỉ tiêu jitter ở thiết bị. Cùng tùy chọn áp dụng cho phân tích, phát lại và chấm các lượt đo.
 
-Tạo `data/trials.csv` với header `csv,expected,onset_ms`. Đường dẫn file tính từ thư mục manifest. Gán `negative`, `smoldering` hoặc `flaming` và đánh dấu thời điểm bắt đầu tác động theo ms kể từ mẫu đầu tiên. Dùng mỗi bản ghi một lần, tách khỏi tập đã dùng để hiệu chỉnh ngưỡng. Ví dụ một dòng có dạng `run07.csv,flaming,5000`.
+Tạo `data/2026-12-21-kit01/trials.csv` với header `csv,expected,onset_ms`. Đường dẫn file tính từ thư mục manifest. Gán `negative`, `smoldering` hoặc `flaming` và đánh dấu thời điểm bắt đầu tác động theo ms kể từ mẫu đầu tiên. Dùng mỗi bản ghi một lần, tách khỏi tập đã dùng để hiệu chỉnh ngưỡng. Ví dụ một dòng có dạng `captures/run07.csv,flaming,5000`.
 
 ```bash
-python tools/evaluate_trials.py data/trials.csv build/results-v1.csv --device-clock
+python tools/evaluate_trials.py data/2026-12-21-kit01/trials.csv build/results-v1.csv --device-clock
 ```
 
 Mỗi dòng kết quả ghi trạng thái cháy đầu tiên sau tác động, cờ báo sớm, báo giả và độ trễ đến đúng phân loại. Ô độ trễ trống khi không đạt trạng thái mong đợi hoặc khi lượt thử là âm tính. Đối chiếu `first_alarm` để nhận biết trường hợp cháy âm ỉ chuyển thành cháy có ngọn. Dùng quan sát GPIO/còi riêng khi chấm độ trễ vật lý.

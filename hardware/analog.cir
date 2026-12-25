@@ -1,0 +1,18 @@
+ESP32 MQ-2 divider and flame RC, ideal sources and unloaded ADC inputs
+Vmq mq 0 dc 5
+Rtop mq gpio34 10k
+Rbottom gpio34 0 10k
+Vflame flame 0 dc 1 ac 1
+Rflame flame gpio35 1k
+Cflame gpio35 0 4.7u
+.control
+op
+print v(gpio34)
+ac dec 1000 1 1000
+meas ac pass5 find vdb(gpio35) at=5
+meas ac gain15 find vdb(gpio35) at=15
+meas ac corner when vdb(gpio35)=-3.0103
+meas ac gain100 find vdb(gpio35) at=100
+quit
+.endc
+.end

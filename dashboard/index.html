@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fire Detection Monitor · ESP32</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f4ee;color:#162b23;font:15px "IBM Plex Sans","Segoe UI",sans-serif}main{max-width:1140px;margin:auto;padding:36px 24px}header,.summary,.head{display:flex;align-items:center;justify-content:space-between;gap:16px}header{border-bottom:1px solid #a7b5a9;padding-bottom:22px}h1,h2,p{margin:0}h1{font-size:clamp(22px,4vw,38px);letter-spacing:-.04em}h2{font-size:17px}.summary{background:#163c33;color:#f5f6ee;margin:22px 0;padding:22px;border-radius:10px;flex-wrap:wrap}.summary strong{font-size:23px}#source{word-break:break-word}button{font:inherit;color:inherit;background:transparent;border:1px solid #91aba3;border-radius:5px;padding:5px 10px;cursor:pointer}button:focus-visible{outline:2px solid white}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}article,section.history{background:#fff;border:1px solid #d3dbd4;border-radius:10px;padding:17px}.head{align-items:flex-start}.value,#transport,td:first-child{font:13px "IBM Plex Mono",monospace}.head .value{text-align:right}canvas{width:100%;height:125px;margin-top:8px;display:block}.history{margin-top:14px}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{border-top:1px solid #e4e9e3;text-align:left;padding:9px 4px}th{color:#54665b;font-weight:500}#state[data-alarm=true]{color:#ffd293}#transport{color:#425d51}.note{font-size:13px;color:#54665b;margin-top:14px}@media(max-width:680px){.grid{grid-template-columns:1fr}main{padding:20px 12px}header{flex-wrap:wrap}.history{overflow-x:auto}}
+</style>
+<style>#device-status{font-size:13px;color:#425d51;margin:0 0 14px}</style>
+<style>
+.connection-status{display:flex;align-items:flex-end;flex-direction:column;gap:8px}.kit-badge{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid currentColor;border-radius:24px;font-size:14px;font-weight:600;color:#52665b;background:#f5f7f3}.kit-badge[data-kind=awake]{color:#076444;background:#e8f5eb}.kit-badge[data-kind=entering]{color:#875700;background:#fff3d8}.kit-badge[data-kind=sleeping]{color:#324a91;background:#edf0ff}.kit-badge[data-kind=offline]{color:#974236;background:#fff0ed}#kit-icon{font-size:20px;line-height:1}#kit-detail{font-size:13px;color:#54665b;margin:-2px 0 14px}
+</style>
+<main><header><h1>Fire Detection Monitor</h1><div class="connection-status"><span id="kit-badge" class="kit-badge" data-kind="unknown" role="status" aria-live="polite"><span id="kit-icon" aria-hidden="true">?</span><span id="kit-label">Device status unknown</span></span><span id="transport">Connecting…</span></div></header>
+<div class="summary"><strong id="state">Waiting for data</strong><span id="source"></span><button id="sound" aria-pressed="false">Enable alarm sound</button></div>
+<p id="kit-detail">Waiting for live telemetry from ESP32.</p>
+<p id="device-status" role="status"></p>
+<section class="history" aria-labelledby="sleep-heading">
+<h2 id="sleep-heading">Sleep Schedule and Wakeup</h2>
+<p id="laptop-clock" class="note">Reading host clock…</p>
+<form id="sleep-form" style="display:flex;gap:16px;flex-wrap:wrap;align-items:end;margin-top:16px">
+<label><input id="sleep-enabled" type="checkbox"> Enable scheduled sleep</label>
+<label>Start <input id="sleep-start" type="time" value="22:00" required></label>
+<label>End <input id="sleep-end" type="time" value="06:00" required></label>
+<label>Continuous normal quiet time (s) <input id="sleep-quiet" type="number" min="30" max="86400" value="60" required style="width:100px"></label>
+<button id="sleep-save" type="submit">Save schedule and sync host clock</button>
+</form>
+<p id="sleep-result" role="status" class="note"></p>
+<p id="sleep-device" class="note">No sleep status received from device yet.</p>
+<p class="note">The schedule defines when deep sleep is permitted. Once asleep, the node wakes only on a sensor trigger or hardware reset, even after the sleep window ends. Because Wi-Fi is off during deep sleep, this dashboard cannot wake the node or push schedule updates until it wakes. Upon wakeup, the node samples sensors, reconnects to Wi-Fi, and enters sleep again only after the configured normal quiet period. When disabled, monitoring runs continuously.</p>
+<p class="note">Flame wakeup uses GPIO33 (D33); gas/smoke wakeup on GPIO32 (D32) requires MQ-2 DO connected via a level shifter with the corresponding firmware environment flashed. SHT30 cannot trigger hardware wakeup in the current wiring. The MQ-2 heater must remain powered to assert DO during MCU sleep.</p>
+</section>
+<div id="charts" class="grid"></div>
+<section class="history"><h2>State Transition History</h2><table><thead><tr><th>Source Timestamp</th><th>State</th><th>Source</th></tr></thead><tbody id="events"></tbody></table></section>
+<p class="note">The horizontal axis shows time since MCU boot (s) and resets to zero after deep-sleep wakeup. Vertical axes enforce a minimum span to avoid magnifying minor baseline noise; raw readings remain unchanged. INA219 reflects load consumption only when VIN+ and VIN− are wired in series with the supply rail.</p></main>
+<script src="/sleep.js"></script>
+<script>
+const signals=[['Temperature and Humidity',[['temp','°C'],['rh','%RH']],5],['MQ-2 Signal',[['mq2_mv','mV']],100],['Infrared Intensity',[['flame_dc','mV']],100],['IR Band Energy · 1–15 Hz',[['flicker','mV²']],100],['INA219 Current',[['curr_ma','mA']],20],['INA219 Bus Voltage',[['bus_mv','mV']],500]];
+const states=['Normal','Pre-Alert','Thermal / Smoldering Alert','Flaming Fire Alert'];
+const el=id=>document.getElementById(id);
+let audioContext, soundEnabled=false, previousAlarm=false;
+function tone(){
+  const tone=audioContext.createOscillator(), volume=audioContext.createGain(), now=audioContext.currentTime;
+  tone.frequency.value=740;volume.gain.setValueAtTime(.05,now);
+  volume.gain.exponentialRampToValueAtTime(.001,now+.3);
+  tone.connect(volume);volume.connect(audioContext.destination);tone.start(now);tone.stop(now+.3);
+}
+el('sound').onclick=async()=>{
+  try{
+    audioContext??=new AudioContext();await audioContext.resume();soundEnabled=!soundEnabled;
+    el('sound').setAttribute('aria-pressed',String(soundEnabled));
+    el('sound').textContent=soundEnabled?'Mute alarm sound':'Enable alarm sound';
+    if(soundEnabled&&previousAlarm)tone();
+  }catch{el('sound').textContent='Audio unsupported in this browser'}
+};
+for(const [title] of signals){
+  const article=document.createElement('article');
+  article.innerHTML='<div class="head"><h2></h2><span class="value"></span></div><canvas></canvas>';
+  article.querySelector('h2').textContent=title; el('charts').append(article);
+}
+function plot(card, channels, rows, minimumSpan){
+  const last=rows.at(-1), canvas=card.querySelector('canvas'), ctx=canvas.getContext('2d');
+  card.querySelector('.value').textContent=channels.map(([key,unit])=>Number.isFinite(last?.[key])?last[key].toLocaleString('en-US',{maximumFractionDigits:2})+' '+unit:'—').join(' / ');
+  const w=canvas.clientWidth,h=canvas.clientHeight,scale=devicePixelRatio||1;
+  canvas.width=w*scale;canvas.height=h*scale;ctx.scale(scale,scale);
+  const vals=rows.flatMap(r=>channels.map(([key])=>r[key])).filter(Number.isFinite);
+  if(!vals.length){ctx.fillStyle='#68796e';ctx.fillText('No measurements',10,h/2);return}
+  const min=Math.min(...vals),max=Math.max(...vals),span=Math.max(max-min,minimumSpan),start=rows[0].ts,end=last.ts;
+  let low=(min+max-span)/2;
+  if(min>=0&&channels.every(([key])=>key!=='curr_ma'))low=Math.max(0,low);
+  ctx.font='11px monospace';ctx.fillStyle='#52665b';ctx.strokeStyle='#e3e9e2';
+  for(let i=0;i<=2;i++){const y=12+(h-35)*i/2;ctx.beginPath();ctx.moveTo(54,y);ctx.lineTo(w-8,y);ctx.stroke();ctx.fillText((low+span*(1-i/2)).toFixed(1),0,y+3)}
+  ctx.fillText((start/1000).toFixed(1)+'s',54,h-2);ctx.fillText((end/1000).toFixed(1)+'s',w-54,h-2);
+  channels.forEach(([key],n)=>{ctx.strokeStyle=n?'#b26323':'#007b67';ctx.lineWidth=2;ctx.beginPath();let gap=true;
+    for(const r of rows){if(!Number.isFinite(r[key])){gap=true;continue}const x=54+(w-62)*(r.ts-start)/Math.max(end-start,1),y=12+(h-35)*(1-(r[key]-low)/span);
+      if(gap)ctx.moveTo(x,y);else ctx.lineTo(x,y);ctx.fillStyle=ctx.strokeStyle;ctx.fillRect(x-1,y-1,2,2);gap=false}ctx.stroke()});
+}
+async function refresh(){
+  try{const response=await fetch('/api/snapshot',{cache:'no-store'});if(!response.ok)throw Error();
+    const d=await response.json(),last=d.records.at(-1),fresh=d.online&&d.age_s!==null&&d.age_s<15;
+    const kitKind=renderDeviceStatus(d);
+    renderSleep(d.sleep, fresh&&last?.source==='esp32', last);
+    el('transport').textContent=!d.online?'MQTT disconnected':kitKind==='sleeping'?'MQTT online · waiting for wakeup':fresh?'MQTT online':'MQTT · waiting for telemetry';
+    el('state').textContent=last?(fresh?'':'Last · ')+(last.climate_ok===false?'Sensor fault · ':'')+states[last.state]:'Waiting for data';
+    const alarm=fresh&&!!last&&last.state>=2;
+    el('state').dataset.alarm=alarm;
+    if(alarm&&!previousAlarm&&soundEnabled)tone();
+    previousAlarm=alarm;
+    el('source').textContent=last?last.source+' · '+(last.ts/1000).toFixed(2)+' s':'';
+    const status=[];
+    if(last?.wifi_ip)status.push('ESP32 Wi-Fi '+last.wifi_ip);
+    if(Number.isFinite(last?.wifi_rssi))status.push(last.wifi_rssi+' dBm');
+    if(last?.gas_ready===false)status.push('MQ-2 heater stabilizing');
+    if(last?.meter_ok===false)status.push('INA219 reading unavailable');
+    el('device-status').textContent=status.join(' · ');
+    signals.forEach(([,channels,minimumSpan],i)=>plot(el('charts').children[i],channels,d.records,minimumSpan));
+    el('events').replaceChildren(...d.events.slice(-12).reverse().map(r=>{const tr=document.createElement('tr');
+      for(const val of [(r.ts/1000).toFixed(2)+' s',states[r.state],r.source]){const td=document.createElement('td');td.textContent=val;tr.append(td)}return tr}));
+  }catch{previousAlarm=false;el('state').dataset.alarm=false;setDeviceBadge('offline','!','Dashboard unreachable','Cannot reach the local dashboard server; device status is unknown.');el('transport').textContent='Dashboard disconnected';el('state').textContent='No live data'}
+  setTimeout(refresh,500);
+}refresh();
+</script></html>

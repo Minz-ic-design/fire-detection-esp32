@@ -1,0 +1,8 @@
+{"host_time": 1797872385.2894177, "monotonic": 61051.895237123, "event": "observer_connected", "reason": "Success"}
+{"host_time": 1797872395.4588168, "monotonic": 61062.064636932, "event": "recovery_guard_armed", "unit": "fire-guided-broker-restore-235955"}
+{"host_time": 1797872395.4814546, "monotonic": 61062.087274079, "event": "observer_disconnected"}
+{"host_time": 1797872395.4845169, "monotonic": 61062.090335627, "event": "broker_stopped"}
+{"host_time": 1797872415.7934685, "monotonic": 61082.399288449, "event": "broker_restore_requested", "returncode": 0, "output": "Running as unit: fire-node-broker.service; invocation ID: aca91dd4ac8f4f7b8eb5cc3bb9e0da77\n"}
+{"host_time": 1797872417.4857702, "monotonic": 61084.091589319, "event": "observer_connected", "reason": "Success"}
+{"host_time": 1797872475.5710616, "monotonic": 61142.176880952, "event": "final_restore_check", "returncode": 0}
+{"host_time": 1797872475.5714233, "monotonic": 61142.177242301, "event": "observer_disconnected"}
